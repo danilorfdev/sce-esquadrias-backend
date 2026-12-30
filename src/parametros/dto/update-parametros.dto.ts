@@ -9,6 +9,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { UFS } from '../../clientes/dto/create-cliente.dto';
 
 /** Texto vazio vira nulo. */
 const texto = ({ value }: { value: unknown }): unknown =>
@@ -60,6 +61,52 @@ export class UpdateParametrosDto {
     string | null;
   @IsOptional() @Transform(texto) @IsString() @MaxLength(80) empresaEmail?:
     string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(160)
+  empresaRazaoSocial?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(30)
+  empresaInscricaoEstadual?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(120)
+  empresaSite?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(9)
+  empresaCep?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(160)
+  empresaRua?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(10)
+  empresaNumero?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(80)
+  empresaComplemento?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(80)
+  empresaBairro?: string | null;
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(80)
+  empresaCidade?: string | null;
+  @IsOptional() @Transform(texto) @IsIn(UFS) empresaUf?: string | null;
   @IsOptional()
   @Transform(texto)
   @IsString()

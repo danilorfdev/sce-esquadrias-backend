@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -12,6 +12,7 @@ import {
   MensagemDto,
   RedefinirSenhaDto,
 } from './dto/senha.dto';
+import { PerfilDto, TrocarSenhaDto, UpdatePerfilDto } from './dto/perfil.dto';
 import { Publica, UsuarioAtual } from './auth.decorators';
 import type { UsuarioToken } from './auth.decorators';
 import { AuthService } from './auth.service';
@@ -71,5 +72,36 @@ export class AuthController {
   @ApiOperation({ summary: 'Usuário do token enviado' })
   eu(@UsuarioAtual() usuario: UsuarioToken): Promise<UsuarioLogadoDto> {
     return this.auth.usuarioAtual(usuario.sub);
+  }
+
+  @Get('perfil')
+  @ApiOperation({ summary: 'Dados do perfil do usuário do token' })
+  perfil(@UsuarioAtual() usuario: UsuarioToken): Promise<PerfilDto> {
+    return this.auth.perfil(usuario.sub);
+  }
+
+  @Patch('perfil')
+  @ApiOperation({
+    summary: 'Altera nome, e-mail e telefone do próprio usuário',
+  })
+  @ApiBadRequestResponse({ description: 'Senha atual incorreta' })
+  @ApiConflictResponse({ description: 'E-mail já cadastrado' })
+  alterarPerfil(
+    @UsuarioAtual() usuario: UsuarioToken,
+    @Body() dto: UpdatePerfilDto,
+  ): Promise<PerfilDto> {
+    return this.auth.alterarPerfil(usuario.sub, dto);
+  }
+
+  @Post('trocar-senha')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Troca a própria senha, conferindo a atual' })
+  @ApiBadRequestResponse({ description: 'Senha atual incorreta' })
+  async trocarSenha(
+    @UsuarioAtual() usuario: UsuarioToken,
+    @Body() dto: TrocarSenhaDto,
+  ): Promise<MensagemDto> {
+    await this.auth.trocarSenha(usuario.sub, dto);
+    return { mensagem: 'Senha alterada.' };
   }
 }

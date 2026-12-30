@@ -26,11 +26,27 @@ export class ParametrosService {
   async obter(): Promise<Parametros> {
     const atual = await this.repositorio.findOneBy({ id: 1 });
     if (atual) return atual;
-    return this.repositorio.save(this.repositorio.create({ id: 1, ...PADRAO }));
+    await this.repositorio.save(this.repositorio.create({ id: 1, ...PADRAO }));
+    return this.repositorio.findOneByOrFail({ id: 1 });
   }
 
   async atualizar(dto: UpdateParametrosDto): Promise<Parametros> {
     const atual = await this.obter();
-    return this.repositorio.save(this.repositorio.merge(atual, dto));
+    await this.repositorio.save(this.repositorio.merge(atual, dto));
+    // Relido do banco: o save devolve tambem a coluna da logo, que tem rota propria.
+    return this.repositorio.findOneByOrFail({ id: 1 });
+  }
+
+  async logo(): Promise<string | null> {
+    const linha = await this.repositorio.findOne({
+      where: { id: 1 },
+      select: { id: true, empresaLogo: true },
+    });
+    return linha?.empresaLogo ?? null;
+  }
+
+  async gravarLogo(empresaLogo: string | null): Promise<void> {
+    await this.obter();
+    await this.repositorio.update(1, { empresaLogo });
   }
 }

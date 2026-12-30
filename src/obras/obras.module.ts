@@ -14,6 +14,7 @@ import { ObraItem } from './obra-item.entity';
 import { Obra } from './obra.entity';
 import { ObrasController } from './obras.controller';
 import { ObrasService } from './obras.service';
+import { SituacaoService } from './situacao.service';
 
 @Module({
   imports: [
@@ -32,6 +33,6 @@ import { ObrasService } from './obras.service';
     ParametrosModule,
   ],
   controllers: [ObrasController],
-  providers: [ObrasService, CalculoService],
+  providers: [ObrasService, CalculoService, SituacaoService],
 })
 export class ObrasModule {}

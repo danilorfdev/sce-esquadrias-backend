@@ -104,13 +104,14 @@ export class Parametros {
   @Column(percentual)
   taxaOutros: number;
 
-  /** Empresa no cabecalho dos relatorios e da planilha de orcamento. */
+  /** Empresa no cabecalho dos relatorios e da planilha de orcamento. Este e o nome fantasia. */
   @Column({ type: 'varchar', length: 80, nullable: true })
   empresaNome: string | null;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
   empresaCnpj: string | null;
 
+  /** Endereco em uma linha so, de antes dos campos separados. Vale enquanto eles estao vazios. */
   @Column({ type: 'varchar', length: 120, nullable: true })
   empresaEndereco: string | null;
 
@@ -119,6 +120,40 @@ export class Parametros {
 
   @Column({ type: 'varchar', length: 80, nullable: true })
   empresaEmail: string | null;
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  empresaRazaoSocial: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  empresaInscricaoEstadual: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  empresaSite: string | null;
+
+  @Column({ type: 'varchar', length: 9, nullable: true })
+  empresaCep: string | null;
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  empresaRua: string | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  empresaNumero: string | null;
+
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  empresaComplemento: string | null;
+
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  empresaBairro: string | null;
+
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  empresaCidade: string | null;
+
+  @Column({ type: 'varchar', length: 2, nullable: true })
+  empresaUf: string | null;
+
+  /** Data URL (PNG ou JPG). Fora das consultas por padrao: so GET /parametros/logo le este campo. */
+  @Column({ type: 'text', nullable: true, select: false })
+  empresaLogo: string | null;
 
   /** Texto padrao no rodape da planilha de orcamento (validade, condicoes...). */
   @Column({ type: 'text', nullable: true })

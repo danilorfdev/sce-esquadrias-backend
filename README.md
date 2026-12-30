@@ -89,7 +89,9 @@ dos comentários `/** */`, sem precisar de `@ApiProperty` em cada campo. Nos con
 | `src/usuarios/usuario.entity.ts` | Tabela `usuarios` |
 | `src/saude/` | `GET /api/saude`, pública, que também testa o banco |
 | `src/cores/` | Cadastro de cores: módulo de exemplo com entidade, DTOs, serviço e controller |
-| `src/clientes/` | Cadastro de clientes e fornecedores, com validação de CPF/CNPJ |
+| `src/clientes/` | Cadastro de clientes, com validação de CPF/CNPJ, e as regras comuns com fornecedores (`cadastro.service.ts`) |
+| `src/fornecedores/` | Cadastro de fornecedores. Usa a tabela `clientes`, com a marcação `fornecedor`: a mesma empresa pode ser os dois |
+| `src/dashboard/` | Números do dashboard, contados pelo mês do envio do orçamento |
 | `test/app.e2e-spec.ts` | Teste de ponta a ponta da API |
 
 Para um cadastro novo, copie a pasta `src/cores/` e registre o módulo em `src/app.module.ts`. Todo arquivo
@@ -105,13 +107,23 @@ Para um cadastro novo, copie a pasta `src/cores/` e registre o módulo em `src/a
 | POST | `/api/auth/esqueci-senha` | Recebe `email` e envia o link de redefinição (pública; responde igual se o e-mail não existe) |
 | POST | `/api/auth/redefinir-senha` | Recebe `token` e `senha` e troca a senha (pública; token inválido ou vencido devolve 400) |
 | GET | `/api/auth/eu` | Usuário do token |
+| GET | `/api/auth/perfil` | Nome, e-mail e telefone do usuário do token |
+| PATCH | `/api/auth/perfil` | Altera o próprio perfil; trocar o e-mail exige `senhaAtual` (senha errada devolve 400; e-mail repetido, 409) |
+| POST | `/api/auth/trocar-senha` | Recebe `senhaAtual` e `novaSenha` |
+| GET, PATCH | `/api/parametros` | Parâmetros do cálculo e dados da empresa nos relatórios (`empresa*`) |
+| GET | `/api/parametros/logo` | Logo dos relatórios, em data URL (`{ logo }`) |
+| PUT, DELETE | `/api/parametros/logo` | Grava (multipart, campo `arquivo`, PNG ou JPG de até 1 MB) ou remove a logo |
 | GET | `/api/cores` | Lista as cores |
 | GET | `/api/cores/:id` | Uma cor |
 | POST | `/api/cores` | Cria (`codigo` e `descricao` obrigatórios; código repetido devolve 409) |
 | PATCH | `/api/cores/:id` | Altera |
 | DELETE | `/api/cores/:id` | Remove |
-| GET | `/api/clientes` | Lista clientes e fornecedores por nome; `?busca=` filtra por parte do nome, da razão social ou do CPF/CNPJ |
+| GET | `/api/clientes` | Lista os clientes por nome; `?busca=` filtra por parte do nome, da razão social ou do CPF/CNPJ |
 | GET | `/api/clientes/:id` | Um cadastro |
 | POST | `/api/clientes` | Cria (`pessoa` `F`/`J` e `nome` obrigatórios; CPF/CNPJ inválido devolve 400 e repetido devolve 409) |
 | PATCH | `/api/clientes/:id` | Altera; campo de texto enviado vazio ou `null` é apagado |
-| DELETE | `/api/clientes/:id` | Remove |
+| DELETE | `/api/clientes/:id` | Remove (quem também é fornecedor só deixa de ser cliente) |
+| GET, POST | `/api/fornecedores` | Como em clientes, mais `fornece` (`perfis`, `vidros`, `ferragens`, `acessorios`, `servicos`), `contato`, `pagamento` e `prazoEntregaDias`. CPF/CNPJ que já é de um cliente acrescenta o papel ao mesmo cadastro |
+| GET, PATCH, DELETE | `/api/fornecedores/:id` | Um fornecedor; não exclui o que está em materiais (409) |
+| PUT | `/api/obras/:id/situacao` | Recebe `situacao` (`elaboracao`, `enviado`, `aprovado`, `recusado`) e `data` opcional. O envio grava o valor de venda; sem preço formado devolve 400 |
+| GET | `/api/dashboard` | Orçado e aprovado por mês, esquadrias mais orçadas e orçamentos sem resposta; `?meses=` 3, 6 ou 12 (padrão); `?completo=true` tira o limite das listas (exportação) |

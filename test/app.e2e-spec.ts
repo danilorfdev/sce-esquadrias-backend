@@ -176,7 +176,7 @@ describe('API (e2e)', () => {
       email: 'contato@exemplo.com.br',
     });
 
-    // Documento repetido, digito verificador errado, CPF em pessoa juridica e sem classificacao.
+    // Documento repetido, digito verificador errado e CPF em pessoa juridica.
     await http.post('/api/clientes').set(auth).send(empresa).expect(409);
     await http
       .post('/api/clientes')
@@ -191,6 +191,7 @@ describe('API (e2e)', () => {
     await http
       .post('/api/clientes')
       .set(auth)
+      // O papel vem da rota, nao do corpo.
       .send({ pessoa: 'F', nome: 'Sem papel', cliente: false })
       .expect(400);
     await http
@@ -212,7 +213,7 @@ describe('API (e2e)', () => {
     await http
       .post('/api/clientes')
       .set(auth)
-      .send({ pessoa: 'F', nome: 'Bruno Lima', fornecedor: true })
+      .send({ pessoa: 'F', nome: 'Bruno Lima' })
       .expect(201);
 
     const todos = await http.get('/api/clientes').set(auth).expect(200);
@@ -237,10 +238,9 @@ describe('API (e2e)', () => {
     const alterado = await http
       .patch(`/api/clientes/${cliente.id}`)
       .set(auth)
-      .send({ fornecedor: true, numero: '35', fone: '' })
+      .send({ numero: '35', fone: '' })
       .expect(200);
     expect(alterado.body).toMatchObject({
-      fornecedor: true,
       numero: '35',
       fone: null,
       documento: '00000000000191',
@@ -292,6 +292,83 @@ describe('API (e2e)', () => {
     await http.post('/api/auth/cadastro').send(NOVO).expect(409);
   });
 
+  it('fornecedores: módulo separado, que compartilha o cadastro com clientes', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: `Bearer ${token}` };
+    const nomes = async (rota: string) =>
+      (
+        (await http.get(rota).set(auth).expect(200)).body as { nome: string }[]
+      ).map((c) => c.nome);
+    const criar = (rota: string, dados: object) =>
+      http.post(rota).set(auth).send(dados);
+
+    await http.get('/api/fornecedores').expect(401);
+    const dados = {
+      pessoa: 'J',
+      nome: 'Alumínio Horizonte',
+      documento: '11.222.333/0001-81',
+      fornece: ['perfis', 'acessorios'],
+      contato: ' Sérgio Prado ',
+      pagamento: '28 dias',
+      prazoEntregaDias: 7,
+    };
+    await criar('/api/fornecedores', { ...dados, fornece: ['x'] }).expect(400);
+    await criar('/api/fornecedores', {
+      ...dados,
+      prazoEntregaDias: -1,
+    }).expect(400);
+    const criado = await criar('/api/fornecedores', dados).expect(201);
+    expect(criado.body).toMatchObject({
+      fornecedor: true,
+      cliente: false,
+      fornece: ['perfis', 'acessorios'],
+      contato: 'Sérgio Prado',
+      prazoEntregaDias: 7,
+    });
+    const { id } = criado.body as { id: number };
+    const url = `/api/fornecedores/${id}`;
+    await criar('/api/fornecedores', dados).expect(409);
+
+    // Um modulo nao enxerga o registro do outro.
+    expect(await nomes('/api/clientes')).not.toContain(dados.nome);
+    await http.get(`/api/clientes/${id}`).set(auth).expect(404);
+    await http.delete(`/api/clientes/${id}`).set(auth).expect(404);
+
+    const alterado = await http
+      .patch(url)
+      .set(auth)
+      .send({ fornece: ['vidros'], prazoEntregaDias: null })
+      .expect(200);
+    expect(alterado.body).toMatchObject({
+      fornece: ['vidros'],
+      prazoEntregaDias: null,
+      contato: 'Sérgio Prado',
+    });
+
+    // O mesmo CNPJ como cliente: vira um cadastro so, com os dois papeis e sem perder dados.
+    const comoCliente = await criar('/api/clientes', {
+      pessoa: 'J',
+      nome: dados.nome,
+      documento: dados.documento,
+      cidade: 'Contagem',
+    }).expect(201);
+    expect(comoCliente.body).toMatchObject({
+      id,
+      cliente: true,
+      fornecedor: true,
+      cidade: 'Contagem',
+      contato: 'Sérgio Prado',
+    });
+    // Excluir de um lado nao apaga do outro.
+    await http.delete(`/api/clientes/${id}`).set(auth).expect(204);
+    expect(await nomes('/api/clientes')).not.toContain(dados.nome);
+    expect(await nomes('/api/fornecedores?busca=horizonte')).toEqual([
+      dados.nome,
+    ]);
+    await http.delete(url).set(auth).expect(204);
+    await http.get(url).set(auth).expect(404);
+  });
+
   it('cadastra materiais com as regras de cada grupo', async () => {
     const http = request(app.getHttpServer());
     const auth = { Authorization: `Bearer ${token}` };
@@ -299,13 +376,11 @@ describe('API (e2e)', () => {
     await http.get('/api/materiais').expect(401);
 
     const forn = await http
-      .post('/api/clientes')
+      .post('/api/fornecedores')
       .set(auth)
       .send({
         pessoa: 'F',
         nome: 'Distribuidora Vidro',
-        fornecedor: true,
-        cliente: false,
       })
       .expect(201);
     const naoForn = await http
@@ -376,9 +451,14 @@ describe('API (e2e)', () => {
         rotaciona: false,
       },
       fornecedores: [
+        // Vinculado a material: nao pode ser excluido (conferido abaixo).
         { fornecedorId, codigoNoFornecedor: 'INC-8', prioridade: 1 },
       ],
     });
+    await http
+      .delete(`/api/fornecedores/${fornecedorId}`)
+      .set(auth)
+      .expect(409);
     await http.post('/api/materiais').set(auth).send(vidro).expect(409);
 
     // Acessorio: embalagem zerada vira 1.
@@ -698,6 +778,126 @@ describe('API (e2e)', () => {
     });
   });
 
+  it('dados do relatório: empresa e logo', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: `Bearer ${token}` };
+    const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
+
+    const salvo = await http
+      .patch('/api/parametros')
+      .set(auth)
+      .send({ empresaRazaoSocial: ' Exemplo Ltda ', empresaUf: 'MG' })
+      .expect(200);
+    expect(salvo.body).toMatchObject({
+      empresaRazaoSocial: 'Exemplo Ltda',
+      empresaUf: 'MG',
+    });
+    await http
+      .patch('/api/parametros')
+      .set(auth)
+      .send({ empresaUf: 'XX' })
+      .expect(400);
+
+    await http.put('/api/parametros/logo').expect(401);
+    await http.put('/api/parametros/logo').set(auth).expect(400);
+    await http
+      .put('/api/parametros/logo')
+      .set(auth)
+      .attach('arquivo', Buffer.from('<svg/>'), 'falsa.png')
+      .expect(400);
+    await http
+      .put('/api/parametros/logo')
+      .set(auth)
+      .attach('arquivo', Buffer.alloc(1024 * 1024 + 1), 'grande.png')
+      .expect(413);
+    const logo = `data:image/png;base64,${png.toString('base64')}`;
+    await http
+      .put('/api/parametros/logo')
+      .set(auth)
+      .attach('arquivo', png, 'logo.png')
+      .expect(200, { logo });
+
+    // Salvar os parametros nao mexe na logo, que nao vai junto na resposta deles.
+    const outro = await http
+      .patch('/api/parametros')
+      .set(auth)
+      .send({ empresaNome: 'Exemplo' })
+      .expect(200);
+    expect(outro.body).not.toHaveProperty('empresaLogo');
+    await http.get('/api/parametros/logo').set(auth).expect(200, { logo });
+
+    await http.delete('/api/parametros/logo').set(auth).expect(204);
+    await http
+      .get('/api/parametros/logo')
+      .set(auth)
+      .expect(200, { logo: null });
+  });
+
+  it('perfil: altera os dados e a senha do próprio usuário', async () => {
+    const http = request(app.getHttpServer());
+    const conta = {
+      nome: 'Perfil',
+      email: 'perfil@teste.local',
+      telefone: '(11) 91234-5678',
+      senha: 'senha12345',
+      termosDeUso: true,
+    };
+    const cadastro = await http
+      .post('/api/auth/cadastro')
+      .send(conta)
+      .expect(201);
+    const { accessToken } = cadastro.body as { accessToken: string };
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    await http.get('/api/auth/perfil').expect(401);
+    const perfil = await http.get('/api/auth/perfil').set(auth).expect(200);
+    expect(perfil.body).toMatchObject({
+      nome: 'Perfil',
+      telefone: '11912345678',
+    });
+    expect(perfil.body).not.toHaveProperty('senhaHash');
+
+    const patch = (dados: object) =>
+      http.patch('/api/auth/perfil').set(auth).send(dados);
+    const semTelefone = await patch({
+      nome: 'Novo Nome',
+      email: conta.email,
+      telefone: '',
+    }).expect(200);
+    expect(semTelefone.body).toMatchObject({
+      nome: 'Novo Nome',
+      telefone: null,
+    });
+
+    // O e-mail e o login: trocar exige a senha atual.
+    const email = 'perfil2@teste.local';
+    await patch({ nome: 'Novo Nome', email }).expect(400);
+    await patch({ nome: 'N', email, senhaAtual: 'errada' }).expect(400);
+    await patch({
+      nome: 'N',
+      email: ADMIN.email,
+      senhaAtual: conta.senha,
+    }).expect(409);
+    await patch({ nome: 'N', email, senhaAtual: conta.senha }).expect(200);
+
+    const trocar = (senhaAtual: string, novaSenha: string) =>
+      http
+        .post('/api/auth/trocar-senha')
+        .set(auth)
+        .send({ senhaAtual, novaSenha });
+    await trocar('errada', 'outraSenha1').expect(400);
+    await trocar(conta.senha, 'curta').expect(400);
+    await trocar(conta.senha, 'outraSenha1').expect(200);
+    await http
+      .post('/api/auth/login')
+      .send({ email, senha: conta.senha })
+      .expect(401);
+    await http
+      .post('/api/auth/login')
+      .send({ email, senha: 'outraSenha1' })
+      .expect(200);
+  });
+
   it('obra: itens com composição própria e cálculo de pesos e custos', async () => {
     const http = request(app.getHttpServer());
     const auth = { Authorization: `Bearer ${token}` };
@@ -927,6 +1127,179 @@ describe('API (e2e)', () => {
       .set(auth)
       .expect(204);
     await http.delete(`/api/obras/${obra.id}`).set(auth).expect(204);
+  });
+
+  it('situação do orçamento e dashboard', async () => {
+    const http = request(app.getHttpServer());
+    const auth = { Authorization: `Bearer ${token}` };
+    type Situacao = Record<string, unknown>;
+    type Painel = {
+      totais: Record<string, number | null>;
+      porMes: { mes: string; orcado: number; aprovado: number }[];
+      esquadrias: { descricao: string; unidades: number }[];
+      esperando: { nome: string; valor: number; dias: number }[];
+      totalEsperando: number;
+    };
+    const criar = async (url: string, corpo: object) =>
+      (await http.post(url).set(auth).send(corpo).expect(201)).body as {
+        id: number;
+      };
+    const situar = async (id: number, corpo: object, status = 200) =>
+      (
+        await http
+          .put(`/api/obras/${id}/situacao`)
+          .set(auth)
+          .send(corpo)
+          .expect(status)
+      ).body as Situacao;
+    const painel = async (meses: number) =>
+      (await http.get(`/api/dashboard?meses=${meses}`).set(auth).expect(200))
+        .body as Painel;
+    const dia = (atras: number) =>
+      new Date(Date.now() - atras * 86_400_000).toLocaleDateString('sv-SE', {
+        timeZone: 'America/Sao_Paulo',
+      });
+
+    await http.get('/api/dashboard').expect(401);
+    await http.get('/api/dashboard?meses=5').set(auth).expect(400);
+    const vazio = await painel(12);
+    expect(vazio.porMes).toHaveLength(12);
+    expect(vazio.totais).toEqual({
+      orcado: 0,
+      aprovado: 0,
+      percentualAprovado: null,
+      valorMedioAprovado: null,
+    });
+
+    const perfil = await criar('/api/materiais', {
+      grupo: '01',
+      codigo: 'DB-P1',
+      descricao: 'Marco',
+      perfil: { comprimentoBarraMm: 6000, pesoMetroKg: 1, tipoSecao: 'S' },
+    });
+    const janela = await criar('/api/esquadrias', {
+      codigo: 'DBJ1',
+      descricao: 'Janela de correr',
+      serie: 'TESTE',
+      componentes: [
+        {
+          classe: 'AL',
+          materialId: perfil.id,
+          quantidade: '1',
+          uso: 'L',
+          formula: 'L',
+          angulo: '90/90',
+        },
+      ],
+    });
+    // Valor = 1 m x 1 kg/m x quantidade x R$ 100/kg.
+    const orcar = async (nome: string, quantidade: number) => {
+      const o = await criar('/api/obras', { nome, acrescimoPeso: 0 });
+      await criar(`/api/obras/${o.id}/itens`, {
+        esquadriaId: janela.id,
+        quantidade,
+        largura: 1000,
+        altura: 1000,
+      });
+      return o.id;
+    };
+    const precificar = (id: number, valor: number) =>
+      http
+        .post(`/api/obras/${id}/preco`)
+        .set(auth)
+        .send({ metodo: 1, valor })
+        .expect(200);
+
+    const a = await orcar('Aprovada', 3);
+    const b = await orcar('Esperando', 1);
+    const c = await orcar('Rascunho', 50);
+
+    // Sem preço formado não dá para enviar; datas impossíveis também não passam.
+    const recusa = await situar(a, { situacao: 'enviado' }, 400);
+    expect(recusa.message).toContain('preço');
+    await Promise.all([a, b, c].map((id) => precificar(id, 100)));
+    await situar(a, { situacao: 'outra' }, 400);
+    await situar(a, { situacao: 'enviado', data: dia(-2) }, 400);
+    await situar(a, { situacao: 'enviado', data: '2026-02-31' }, 400);
+    await situar(999999, { situacao: 'enviado' }, 404);
+
+    expect(await situar(a, { situacao: 'enviado', data: dia(20) })).toEqual({
+      situacao: 'enviado',
+      valorEnviado: 300,
+      enviadoEm: dia(20),
+      respondidoEm: null,
+    });
+    await situar(a, { situacao: 'aprovado', data: dia(21) }, 400);
+    // Mudar o preço depois do envio não muda o que o cliente recebeu.
+    await precificar(a, 500);
+    expect(await situar(a, { situacao: 'aprovado' })).toMatchObject({
+      valorEnviado: 300,
+      enviadoEm: dia(20),
+      respondidoEm: dia(0),
+    });
+    await situar(b, { situacao: 'enviado', data: dia(5) });
+
+    const cheio = await painel(3);
+    expect(cheio.porMes).toHaveLength(3);
+    expect(cheio.totais).toEqual({
+      orcado: 400,
+      aprovado: 300,
+      percentualAprovado: 75,
+      valorMedioAprovado: 300,
+    });
+    expect(cheio.porMes.reduce((t, m) => t + m.orcado, 0)).toBe(400);
+    expect(cheio.esquadrias).toEqual([
+      expect.objectContaining({ descricao: 'JANELA DE CORRER', unidades: 4 }),
+    ]);
+    expect(cheio.totalEsperando).toBe(1);
+    expect(cheio.esperando[0]).toMatchObject({
+      nome: 'ESPERANDO',
+      valor: 100,
+      dias: 5,
+    });
+
+    // Completo (exportação): sem o limite de 10 orçamentos esperando.
+    const extras: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const id = await orcar(`Extra ${i}`, 1);
+      await precificar(id, 100);
+      await situar(id, { situacao: 'enviado' });
+      extras.push(id);
+    }
+    expect((await painel(3)).esperando).toHaveLength(10);
+    const completo = await http
+      .get('/api/dashboard?meses=3&completo=true')
+      .set(auth)
+      .expect(200);
+    expect((completo.body as Painel).esperando).toHaveLength(11);
+    for (const id of extras)
+      await http.delete(`/api/obras/${id}`).set(auth).expect(204);
+
+    // Desfazer a aprovação mantém o envio; reenviar grava o preço atual.
+    expect(await situar(a, { situacao: 'enviado' })).toMatchObject({
+      valorEnviado: 300,
+      enviadoEm: dia(20),
+    });
+    expect(await situar(a, { situacao: 'enviado' })).toMatchObject({
+      valorEnviado: 1500,
+      enviadoEm: dia(0),
+    });
+    // A cópia começa em elaboração, e o envio antigo sai do período de 3 meses.
+    const copia = await http
+      .post(`/api/obras/${b}/duplicar`)
+      .set(auth)
+      .send({})
+      .expect(201);
+    expect(copia.body).toMatchObject({
+      situacao: 'elaboracao',
+      valorEnviado: null,
+    });
+    await situar(b, { situacao: 'enviado', data: dia(200) });
+    expect((await painel(3)).totais.orcado).toBe(1500);
+    expect((await painel(12)).totais.orcado).toBe(1600);
+    expect((await painel(3)).totalEsperando).toBe(2);
+    await situar(a, { situacao: 'elaboracao' });
+    expect((await painel(3)).totais.orcado).toBe(0);
   });
 
   it('esqueci a senha: manda o link e troca a senha uma vez só', async () => {

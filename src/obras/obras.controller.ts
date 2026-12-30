@@ -22,7 +22,9 @@ import {
   UpdateObraDto,
 } from './dto/obra.dto';
 import { ComposicaoItemDto } from './dto/composicao.dto';
+import { SituacaoDto } from './dto/situacao.dto';
 import { ObrasService } from './obras.service';
+import { SituacaoService } from './situacao.service';
 
 @ApiTags('Obras')
 @Controller('obras')
@@ -30,6 +32,7 @@ export class ObrasController {
   constructor(
     private readonly obras: ObrasService,
     private readonly calculo: CalculoService,
+    private readonly situacao: SituacaoService,
   ) {}
 
   @Get()
@@ -111,6 +114,15 @@ export class ObrasController {
   @Patch(':id')
   atualizar(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateObraDto) {
     return this.obras.atualizar(id, dto);
+  }
+
+  /** Marca o orcamento como enviado, aprovado, recusado ou de volta em elaboracao. */
+  @Put(':id/situacao')
+  mudarSituacao(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SituacaoDto,
+  ) {
+    return this.situacao.mudar(id, dto);
   }
 
   @Delete(':id')
