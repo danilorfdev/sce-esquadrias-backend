@@ -16,6 +16,7 @@ import { Usuario } from '../usuarios/usuario.entity';
 import { UsuarioToken } from './auth.decorators';
 import { CadastroDto } from './dto/cadastro.dto';
 import { LoginRespostaDto, UsuarioLogadoDto } from './dto/login.dto';
+import { PerfilDto, TrocarSenhaDto, UpdatePerfilDto } from './dto/perfil.dto';
 
 const VALIDADE_RESET_MS = 60 * 60 * 1000;
 
@@ -176,5 +177,49 @@ export class AuthService implements OnApplicationBootstrap {
     const usuario = await this.usuarios.findOneBy({ id, ativo: true });
     if (!usuario) throw new UnauthorizedException('Usuário inativo');
     return { id: usuario.id, nome: usuario.nome, email: usuario.email };
+  }
+
+  async perfil(id: number): Promise<PerfilDto> {
+    const usuario = await this.usuarios.findOneBy({ id, ativo: true });
+    if (!usuario) throw new UnauthorizedException('Usuário inativo');
+    const { nome, email, telefone } = usuario;
+    return { id, nome, email, telefone };
+  }
+
+  async alterarPerfil(id: number, dto: UpdatePerfilDto): Promise<PerfilDto> {
+    const atual = await this.perfil(id);
+    if (dto.email !== atual.email) {
+      await this.conferirSenha(id, dto.senhaAtual ?? '');
+      if (await this.usuarios.existsBy({ email: dto.email })) {
+        throw new ConflictException('E-mail já cadastrado');
+      }
+    }
+    await this.usuarios.update(id, {
+      nome: dto.nome,
+      email: dto.email,
+      telefone: dto.telefone,
+    });
+    return this.perfil(id);
+  }
+
+  async trocarSenha(id: number, dto: TrocarSenhaDto): Promise<void> {
+    await this.conferirSenha(id, dto.senhaAtual);
+    await this.usuarios.update(id, {
+      senhaHash: await hash(dto.novaSenha, CUSTO_BCRYPT),
+      resetTokenHash: null,
+      resetTokenExpiraEm: null,
+    });
+  }
+
+  /** Erro 400, e nao 401: senha errada aqui nao pode encerrar a sessao no front. */
+  private async conferirSenha(id: number, senha: string): Promise<void> {
+    const usuario = await this.usuarios.findOne({
+      where: { id, ativo: true },
+      select: { id: true, senhaHash: true },
+    });
+    if (!usuario) throw new UnauthorizedException('Usuário inativo');
+    if (!(await compare(senha, usuario.senhaHash))) {
+      throw new BadRequestException('Senha atual incorreta');
+    }
   }
 }

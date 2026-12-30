@@ -288,7 +288,7 @@ export class MateriaisService {
       const faltando = ids.filter((id) => !validos.some((c) => c.id === id));
       if (faltando.length) {
         throw new BadRequestException(
-          `Fornecedor(es) inexistente(s) ou sem a marcação de fornecedor: ${faltando.join(', ')}`,
+          `Fornecedor(es) inexistente(s): ${faltando.join(', ')}`,
         );
       }
     }

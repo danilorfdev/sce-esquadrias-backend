@@ -1,6 +1,5 @@
 import { Transform } from 'class-transformer';
 import {
-  IsBoolean,
   IsEmail,
   IsIn,
   IsISO8601,
@@ -27,16 +26,6 @@ const aparado = texto((v) => v.trim());
 const soDigitos = texto((v) => v.replace(/\D/g, ''));
 
 export class CreateClienteDto {
-  /** @example false */
-  @IsOptional()
-  @IsBoolean()
-  fornecedor?: boolean;
-
-  /** Padrão `true`. Pelo menos um entre `fornecedor` e `cliente` precisa ser `true`. */
-  @IsOptional()
-  @IsBoolean()
-  cliente?: boolean;
-
   /**
    * F = pessoa física (documento é CPF), J = jurídica (documento é CNPJ).
    * @example J

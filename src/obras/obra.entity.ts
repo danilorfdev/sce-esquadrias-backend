@@ -12,6 +12,7 @@ import { Cliente } from '../clientes/cliente.entity';
 import { decimal } from '../materiais/decimal';
 import { ObraCor } from './obra-cor.entity';
 import { ObraItem } from './obra-item.entity';
+import type { Situacao } from './situacao';
 
 const dinheiro = {
   type: 'decimal',
@@ -114,6 +115,28 @@ export class Obra {
 
   @Column({ type: 'boolean', default: false })
   precoArredondarValor: boolean;
+
+  /** Andamento do orcamento. Muda so por PUT /obras/:id/situacao. */
+  @Column({ type: 'varchar', length: 12, default: 'elaboracao' })
+  situacao: Situacao;
+
+  /** Valor de venda gravado no envio ao cliente. */
+  @Column({
+    type: 'decimal',
+    precision: 14,
+    scale: 2,
+    nullable: true,
+    transformer: decimal,
+  })
+  valorEnviado: number | null;
+
+  /** AAAA-MM-DD */
+  @Column({ type: 'date', nullable: true })
+  enviadoEm: string | null;
+
+  /** Dia em que o cliente aprovou ou recusou (AAAA-MM-DD). */
+  @Column({ type: 'date', nullable: true })
+  respondidoEm: string | null;
 
   @OneToMany(() => ObraItem, (i) => i.obra, { cascade: true })
   itens: ObraItem[];
