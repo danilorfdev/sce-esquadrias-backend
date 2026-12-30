@@ -5,8 +5,12 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { CategoriaFornecedor } from '../fornecedores/categorias';
 
-/** Cliente e/ou fornecedor: o mesmo cadastro serve aos dois papeis. */
+/**
+ * Cliente e/ou fornecedor: a mesma linha serve aos dois papeis. Cada um tem o seu modulo
+ * (src/clientes e src/fornecedores), que so enxerga as linhas com a sua marcacao.
+ */
 @Entity('clientes')
 export class Cliente {
   @PrimaryGeneratedColumn()
@@ -75,6 +79,21 @@ export class Cliente {
 
   @Column({ type: 'text', nullable: true })
   observacao: string | null;
+
+  /** So fornecedor: o que ele vende. */
+  @Column({ type: 'simple-array', nullable: true })
+  fornece: CategoriaFornecedor[] | null;
+
+  /** So fornecedor: pessoa com quem falar. */
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  contato: string | null;
+
+  /** So fornecedor: condicao de pagamento, ex.: "30 e 60 dias". */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  pagamento: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  prazoEntregaDias: number | null;
 
   @CreateDateColumn()
   criadoEm: Date;

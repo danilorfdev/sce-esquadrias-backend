@@ -23,7 +23,7 @@ export class MaterialFornecedor {
   @Column({ type: 'int' })
   fornecedorId: number;
 
-  /** Cadastro de clientes marcado como fornecedor. */
+  /** Linha da tabela clientes marcada como fornecedor (src/fornecedores). */
   @ManyToOne(() => Cliente, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'fornecedorId' })
   fornecedor: Cliente;

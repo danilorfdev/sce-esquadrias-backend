@@ -115,7 +115,7 @@ export class ChapaDto {
 }
 
 export class FornecedorMaterialDto {
-  /** Id de um cliente marcado como fornecedor. */
+  /** Id do fornecedor (/api/fornecedores). */
   @IsInt()
   @Min(1)
   fornecedorId: number;

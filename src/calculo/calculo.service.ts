@@ -142,7 +142,7 @@ export interface ResultadoItem {
 }
 
 export interface ResultadoObra {
-  obra: { id: number; numero: string; nome: string };
+  obra: { id: number; numero: string; nome: string; cliente: string | null };
   itens: ResultadoItem[];
   /** Lista de corte: cortes iguais (material, cor, medida, angulo) somados. */
   listaCorte: (Omit<
@@ -244,7 +244,11 @@ export class CalculoService {
     // Juntar tudo numa consulta so multiplica as linhas e deixa o calculo lento.
     const obra = await this.obras.findOne({
       where: { id: obraId },
-      relations: { cores: true, itens: { vidro: { chapa: true } } },
+      relations: {
+        cliente: true,
+        cores: true,
+        itens: { vidro: { chapa: true } },
+      },
       order: { itens: { numero: 'ASC' } },
     });
     if (!obra) throw new NotFoundException(`Obra ${obraId} não encontrada`);
@@ -842,7 +846,12 @@ export class CalculoService {
     const porCodigo = <T extends { material: RefMaterial }>(a: T, b: T) =>
       a.material.codigo.localeCompare(b.material.codigo);
     return {
-      obra: { id: obra.id, numero: obra.numero, nome: obra.nome },
+      obra: {
+        id: obra.id,
+        numero: obra.numero,
+        nome: obra.nome,
+        cliente: obra.cliente?.nome ?? obra.nomeCliente,
+      },
       itens,
       // Lista de corte: por perfil e cor, das maiores medidas para as menores (como a apropriacao).
       listaCorte: [...cortes.values()].sort(
