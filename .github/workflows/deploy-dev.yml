@@ -1,0 +1,71 @@
+name: Deploy dev
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy por vez; nao interrompe o que ja esta em andamento.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PASTA: /var/www/dev/api
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:e2e
+
+      - name: Preparar SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          for nome in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            [ -n "${!nome}" ] || { echo "::error::Falta cadastrar o secret $nome"; exit 1; }
+          done
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy)
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port $VPS_PORT
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+
+      - name: Enviar o build
+        run: |
+          ssh vps "mkdir -p '$PASTA/.deploy'"
+          tar czf - dist package.json package-lock.json |
+            ssh vps "rm -rf '$PASTA/.deploy/novo' && mkdir '$PASTA/.deploy/novo' && tar xzf - -C '$PASTA/.deploy/novo'"
+
+      - name: Publicar e reiniciar no PM2
+        env:
+          # Opcional (Settings > Variables): use se a porta nao estiver no .env do servidor.
+          API_PORT: ${{ vars.API_PORT }}
+        run: ssh vps "bash -s -- '$PASTA' '$API_PORT'" < .github/scripts/deploy-dev.sh
