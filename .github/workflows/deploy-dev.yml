@@ -46,7 +46,17 @@ jobs:
             [ -n "${!nome}" ] || { echo "::error::Falta cadastrar o secret $nome"; exit 1; }
           done
           install -d -m 700 ~/.ssh
-          (umask 077; printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy)
+          # Aceita a chave como texto normal ou em base64 (uma linha so).
+          umask 077
+          case "$VPS_SSH_KEY" in
+            *"-----BEGIN"*) printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy ;;
+            ssh-*) echo "::error::VPS_SSH_KEY tem a chave publica (.pub); use a privada"; exit 1 ;;
+            *) printf '%s' "$VPS_SSH_KEY" | tr -d '[:space:]' | base64 -d > ~/.ssh/deploy 2>/dev/null ||
+                 { echo "::error::VPS_SSH_KEY nao e uma chave privada nem base64 valido"; exit 1; } ;;
+          esac
+          sed -i 's/\r$//' ~/.ssh/deploy
+          ssh-keygen -y -P '' -f ~/.ssh/deploy > /dev/null 2>&1 ||
+            { echo "::error::VPS_SSH_KEY esta incompleta, danificada ou tem senha"; exit 1; }
           printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<EOF
           Host vps
